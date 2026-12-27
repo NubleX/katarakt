@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import worker from '../cloudflare-worker.js';
 
 const BROWSER_HEADERS = {
@@ -61,31 +61,29 @@ test('binary responses pass through byte-for-byte', async () => {
   });
 });
 
-test('CSP trusts exact pinned script URLs, not the whole of unpkg.com', async () => {
-  await withOrigin(new Response('<html><head></head></html>', { headers: { 'Content-Type': 'text/html' } }), async () => {
-    const csp = (await call('/')).headers.get('Content-Security-Policy');
-    const scriptSrc = csp.split('; ').find((d) => d.startsWith('script-src '));
-    assert.ok(!/(^|\s)https:\/\/unpkg\.com(\s|$)/.test(scriptSrc), 'bare unpkg.com origin must not be allowed');
-    assert.match(scriptSrc, /https:\/\/unpkg\.com\/react@18\.3\.1\//);
-    assert.ok(!csp.includes("'unsafe-eval'"));
-    const connectSrc = csp.split('; ').find((d) => d.startsWith('connect-src '));
-    assert.equal(connectSrc, "connect-src 'self'");
-  });
+test('the CSP allows only our own files, and inline scripts only with the nonce of this response', async () => {
+  const nonces = [];
+  for (let i = 0; i < 2; i += 1) {
+    await withOrigin(new Response('<html><head></head></html>', { headers: { 'Content-Type': 'text/html' } }), async () => {
+      const res = await call('/');
+      const csp = res.headers.get('Content-Security-Policy');
+      const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+      assert.ok(!/https?:/.test(csp), csp);
+      assert.equal(csp.split('; ').find((d) => d.startsWith('script-src ')), `script-src 'self' 'nonce-${nonce}'`);
+      assert.ok((await res.text()).includes(`<script nonce="${nonce}">`));
+      nonces.push(nonce);
+    });
+  }
+  assert.notEqual(nonces[0], nonces[1]);
 });
 
-test('index.html scripts are version-pinned, SRI-protected and allowed by the CSP', async () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const tags = [...html.matchAll(/<script[^>]+src="(https:\/\/unpkg\.com[^"]+)"[^>]*>/g)];
-  assert.ok(tags.length >= 3);
-  await withOrigin(new Response('<html><head></head></html>', { headers: { 'Content-Type': 'text/html' } }), async () => {
-    const csp = (await call('/')).headers.get('Content-Security-Policy');
-    for (const [tag, src] of tags) {
-      assert.match(src, /@\d+\.\d+\.\d+\//, `${src} must pin an exact version`);
-      assert.match(tag, /integrity="sha384-[A-Za-z0-9+/=]+"/, `${src} needs an integrity hash`);
-      assert.match(tag, /crossorigin="anonymous"/);
-      assert.ok(csp.includes(src), `${src} must be listed in the CSP`);
-    }
-  });
+test('index.html loads nothing from other sites, and every file it names exists', () => {
+  const root = new URL('../', import.meta.url);
+  const html = readFileSync(new URL('index.html', root), 'utf8');
+  const loaded = [...html.matchAll(/<(?:script|img|iframe)\b[^>]*\bsrc="([^"]+)"|<link\b[^>]*\bhref="([^"]+)"|url\((\/[^)]+)\)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  assert.ok(loaded.length >= 12);
+  for (const f of loaded) assert.ok(f.startsWith('/') && existsSync(new URL(`.${f}`, root)), f);
+  assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), 'inline scripts would be blocked');
 });
 
 test('bot blocking is off by default and on when BOT_BLOCKING=on', async () => {

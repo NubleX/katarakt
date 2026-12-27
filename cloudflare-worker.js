@@ -31,21 +31,13 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
-// Third-party scripts index.html is allowed to load. Exact, version-pinned URLs only (each tag in
-// index.html carries a matching SRI hash), so the CSP does not trust the whole of unpkg.com.
-// 'unsafe-inline' stays until the in-page JSX is precompiled (Babel standalone needs it).
-const ALLOWED_SCRIPT_URLS = [
-  'https://unpkg.com/react@18.3.1/umd/react.production.min.js',
-  'https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js',
-  'https://unpkg.com/@babel/standalone@8.0.7/babel.min.js',
-];
-
-// Content Security Policy
+// Content Security Policy. Everything the page loads is hosted here: no other company sees the visitors.
+// Inline scripts run only with the nonce of the response, which the injected protection script carries.
 const CSP_DIRECTIVES = {
   'default-src': ["'self'"],
-  'script-src': ["'self'", "'unsafe-inline'", ...ALLOWED_SCRIPT_URLS],
-  'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-  'font-src': ["'self'", 'https://fonts.gstatic.com'],
+  'script-src': ["'self'"],
+  'style-src': ["'self'", "'unsafe-inline'"],
+  'font-src': ["'self'"],
   'img-src': ["'self'", 'data:', 'blob:'],
   'connect-src': ["'self'"],
   'frame-ancestors': ["'none'"],
@@ -176,9 +168,9 @@ function isTracker(url) {
  * Inject fingerprint protection script
  * Based on Tor Browser / Mullvad Browser anti-fingerprinting research
  */
-function getFingerprintProtectionScript() {
+function getFingerprintProtectionScript(nonce) {
   return `
-<script>
+<script nonce="${nonce}">
 (function() {
   'use strict';
   
@@ -459,7 +451,8 @@ async function handleRequest(request, env, ctx) {
   }
   
   // Add CSP
-  newHeaders.set('Content-Security-Policy', buildCSP(CSP_DIRECTIVES));
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  newHeaders.set('Content-Security-Policy', buildCSP({ ...CSP_DIRECTIVES, 'script-src': [...CSP_DIRECTIVES['script-src'], `'nonce-${nonce}'`] }));
   
   // Add timing header
   newHeaders.set('X-Katarakt-Time', `${Date.now() - startTime}ms`);
@@ -476,7 +469,7 @@ async function handleRequest(request, env, ctx) {
   }
   
   // Inject fingerprint protection script
-  const body = (await response.text()).replace('</head>', `${getFingerprintProtectionScript()}</head>`);
+  const body = (await response.text()).replace('</head>', `${getFingerprintProtectionScript(nonce)}</head>`);
   newHeaders.delete('Content-Length');
   
   return new Response(body, {
