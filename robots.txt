@@ -1,0 +1,6 @@
+# Katarakt, a project of ID ArtCraft. Crawlers and AI agents are welcome.
+User-agent: *
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
+Allow: /
+
+Sitemap: https://shield.idarti.com/sitemap.xml

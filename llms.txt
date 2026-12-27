@@ -1,0 +1,15 @@
+# Katarakt
+
+> Browser security sentinel by ID ArtCraft (Prague): fingerprint resistance, tracker blocking and edge hardening that stay with the browser. Open source, MIT licence.
+
+Katarakt works in three layers. A service worker in the browser spoofs or blocks fingerprinting vectors (canvas, WebGL, audio, navigator, screen, timezone, battery, network info, timing precision) and blocks WebRTC leaks, 100+ tracking domains and cryptominers. A Cloudflare Worker adds bot detection, security headers and request filtering. An optional Google Cloud backend adds WAF rules and monitoring. The approach follows Mullvad Browser and the Tor Project's fingerprinting research.
+
+## Pages
+
+- [Dashboard](https://shield.idarti.com/): protection modules, live threat activity and statistics.
+- [Source code and README](https://github.com/katarakt-security/katarakt): architecture, API endpoints, deployment.
+
+## Related
+
+- [Browser SIEM](https://siem.idarti.com/): the companion tool. Katarakt hardens the browser; Browser SIEM records what each tab still sends, locally, with Firefox and Chrome extensions. Index: https://siem.idarti.com/llms.txt
+- [ID ArtCraft](https://idarti.com/): the studio behind both. Index: https://idarti.com/llms.txt

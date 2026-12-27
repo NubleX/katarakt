@@ -13,6 +13,8 @@
     "gcp:push": "docker push gcr.io/$PROJECT_ID/katarakt-backend",
     "gcp:deploy": "gcloud run services replace google-cloud-run.yaml",
     "tail": "wrangler tail",
+    "build:app": "esbuild app.jsx --outfile=app.js --target=es2020",
+    "build:pages": "npm run build:app && rm -rf dist && mkdir dist && cp -r index.html app.js robots.txt llms.txt assets fonts vendor dist/",
     "test": "node --test"
   },
   "keywords": [
@@ -30,6 +32,7 @@
   "author": "Katarakt Security",
   "license": "MIT",
   "devDependencies": {
+    "esbuild": "0.27.7",
     "wrangler": "^4.0.0"
   },
   "engines": {
